@@ -28,13 +28,17 @@ stop_event = threading.Event()
 
 # --- Drive helpers ---
 
+
 def fire_drive_command(sock, cmd_id, value):
     # Send without waiting for ACK — drive commands are fire-and-forget for low latency
-    packet = struct.pack(">IIf", rover_control.unix_timestamp(), int(cmd_id), float(value))
+    packet = struct.pack(
+        ">IIf", rover_control.unix_timestamp(), int(cmd_id), float(value)
+    )
     sock.sendto(packet, (config.SERVER_HOST, config.SERVER_PORT))
 
 
 # --- Pose conversion ---
+
 
 def to_local_cm(raw_x, raw_y, raw_z):
     x = raw_x * config.POSE_UNITS_TO_CM - config.POSE_OFFSET_X_CM
@@ -68,16 +72,20 @@ def compute_drive():
     d = keyboard.KeyCode.from_char("d") in keys_held
 
     throttle = (
-        config.MAX_THROTTLE if (w and not s)
-        else -config.MAX_THROTTLE if (s and not w)
+        config.MAX_THROTTLE
+        if (w and not s)
+        else -config.MAX_THROTTLE
+        if (s and not w)
         else 0.0
     )
     steering = (
-        -config.MAX_STEERING if (a and not d)
-        else config.MAX_STEERING if (d and not a)
+        -config.MAX_STEERING
+        if (a and not d)
+        else config.MAX_STEERING
+        if (d and not a)
         else 0.0
     )
-    brakes = (throttle == 0.0)
+    brakes = throttle == 0.0
     return throttle, steering, brakes
 
 
@@ -128,9 +136,11 @@ def make_log_path() -> Path:
 # --- Ping thread ---
 # Uses its own socket — no lock contention with main thread
 
+
 def ping_loop(ping_sock, writer, fh, start_time):
     global _last_signal
     while not stop_event.is_set():
+        loop_start = time.monotonic()
         # Snapshot position at T+0 — before sending ping
         with _pos_lock:
             pos = dict(_shared_pos)
@@ -156,18 +166,25 @@ def ping_loop(ping_sock, writer, fh, start_time):
 
         # Write one CSV row: position from T+0, signal from T+1
         elapsed = time.monotonic() - start_time
-        writer.writerow([
-            time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-            f"{elapsed:.3f}",
-            f"{pos['x']:.2f}",
-            f"{pos['y']:.2f}",
-            f"{pos['z']:.2f}",
-            f"{signal:.3f}" if signal == signal else "nan",
-        ])
+        writer.writerow(
+            [
+                time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                f"{elapsed:.3f}",
+                f"{pos['x']:.2f}",
+                f"{pos['y']:.2f}",
+                f"{pos['z']:.2f}",
+                f"{signal:.3f}" if signal == signal else "nan",
+            ]
+        )
         fh.flush()
+
+        remaining = config.PING_INTERVAL - (time.monotonic() - loop_start)
+        if remaining > 0:
+            stop_event.wait(timeout=remaining)
 
 
 # --- Main ---
+
 
 def main():
     # Main thread socket — drive commands + telemetry
@@ -239,7 +256,9 @@ def main():
                     fire_drive_command(sock, rover_control.CMD_STEERING, steering)
                     last_steering = steering
                 if brakes != last_brakes:
-                    fire_drive_command(sock, rover_control.CMD_BRAKES, 1.0 if brakes else 0.0)
+                    fire_drive_command(
+                        sock, rover_control.CMD_BRAKES, 1.0 if brakes else 0.0
+                    )
                     last_brakes = brakes
             except Exception:
                 pass
@@ -275,7 +294,9 @@ def main():
             pos = dict(_shared_pos)
 
         print("\nSession ended.")
-        print(f"Final position:  x={pos['x']:.1f}  y={pos['y']:.1f}  z={pos['z']:.1f}  cm")
+        print(
+            f"Final position:  x={pos['x']:.1f}  y={pos['y']:.1f}  z={pos['z']:.1f}  cm"
+        )
         print(f"Log saved to:    {log_path}")
 
 
